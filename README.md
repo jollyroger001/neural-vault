@@ -50,6 +50,17 @@ flowchart LR
 
 A user uploads a document through Softr. The document is stored and validated in Airtable. The LLM integration performs OCR and parses key information, returning structured output. See [`docs/architecture.md`](docs/architecture.md) for the data-flow description.
 
+### Interface & Database Preview
+
+**1. Authenticated User Portal & Semantic Search (Softr)**
+![Softr Portal](softr-portal.jpg)
+
+**2. Document Ingestion Modal (Softr)**
+![Softr Upload Modal](softr-upload.jpg)
+
+**3. Relational Database & Native AI Extraction (Airtable)**
+![Airtable Schema](airtable-schema.jpg)
+
 ## Use Cases
 Neural Vault is intended for teams handling recurring documents, including:
 - Law firms

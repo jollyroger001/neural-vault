@@ -53,13 +53,13 @@ A user uploads a document through Softr. The document is stored and validated in
 ### Interface & Database Preview
 
 **1. Authenticated User Portal & Semantic Search (Softr)**
-![Softr Portal](https://github.com/jollyroger001/neural-vault/blob/main/softr-portal.jpg?raw=true)
+![Softr Portal](softr-portal.png)
 
 **2. Document Ingestion Modal (Softr)**
-![Softr Upload Modal](https://github.com/jollyroger001/neural-vault/blob/main/softr-upload.jpg?raw=true)
+![Softr Upload Modal](softr-upload.png)
 
 **3. Relational Database & Native AI Extraction (Airtable)**
-![Airtable Schema](https://github.com/jollyroger001/neural-vault/blob/main/airtable-schema.jpg?raw=true)
+![Airtable Schema](airtable-schema.png)
 
 ## Use Cases
 Neural Vault is intended for teams handling recurring documents, including:

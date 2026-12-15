@@ -1,30 +1,41 @@
 # Neural Vault
 
-**Neural Vault** is an Intelligent Document Management System (IDMS) that turns static documents into structured, searchable data through a no-code/low-code workflow with AI.
+**Intelligent Document Management System (IDMS) — turn static documents into structured, searchable data.**
 
-## Overview
-The system is designed for documents such as PDFs, contracts, invoices, and technical reports. It combines an authenticated **Softr** portal, **Airtable**, and an **LLM integration** for OCR and semantic extraction.
+Neural Vault takes PDFs, contracts, invoices and technical reports, extracts their key information with AI, and stores it as structured data you can search, filter and query — instead of opening files one at a time.
 
-## Problem & Solution
-Opening files one at a time, searching for information, and re-entering it manually creates repetitive "grey work." Neural Vault aims to reduce that work by turning passive file storage into active document extraction.
+Built with **Softr** (authenticated portal) + **Airtable** (relational database) + **LLM** (OCR and semantic extraction, JSON output).
 
-## Architecture & Workflow
-### System Architecture Diagram
+> Status: working prototype, in use with real documents. This README describes what the system does today. No invented metrics, no fake demo data.
 
-```mermaid
-flowchart LR
-    A[User / Client<br/>Softr Portal] -->|1. Upload PDF / Doc| B[(Airtable<br/>Relational DB)]
-    B -->|2. Webhook / Trigger| C{LLM Engine<br/>OCR & Semantic Parser}
-    C -->|3. Extract Entities & Metadata| D[Structured JSON Output]
-    D -->|4. Write Back & Validate| B
-    B -->|5. Live Dashboard View| A
+## What it does
+
+1. **Upload** a document through the authenticated Softr portal.
+2. **Store and validate** it in Airtable, with metadata, status and category.
+3. **Extract with AI** — the LLM reads the document (OCR + semantic extraction) and returns structured fields.
+4. **Search and view** the structured record in the portal, filtered by category: Contratti, Fatture, Legale, Marketing.
+
+## Architecture
+
+```
+Upload (Softr) → Storage & validation (Airtable)
+  → AI extraction, OCR + semantic parsing (LLM)
+  → Structured JSON → Airtable record → Live view (Softr)
 ```
 
-### Concrete Example: Input → Structured Output
+| Component | Role |
+|---|---|
+| Softr | Authenticated portal: upload, search, dynamic viewing |
+| Airtable | Relational database: files, metadata, status, extracted fields |
+| LLM | OCR and semantic extraction on upload, structured JSON output |
 
-**Sample Input:** Unstructured vendor invoice or service contract (`Contract_AlphaCorp_2026.pdf`, 14 pages).
+Full data flow: [`docs/architecture.md`](docs/architecture.md)
 
-**Extracted Output (Airtable Record / JSON Payload):**
+## Example: input → structured output
+
+**Input:** unstructured vendor invoice or service contract, e.g. `Contract_AlphaCorp_2026.pdf`, 14 pages.
+
+**Output (Airtable record / JSON):**
 
 ```json
 {
@@ -40,36 +51,49 @@ flowchart LR
 }
 ```
 
-### Components
-- **Front-end — Softr:** Authenticated portal for document upload and dynamic viewing.
-- **Back-end and database — Airtable:** Relational database for files, metadata, status, and extracted fields.
-- **Intelligence layer — LLM integration:** OCR and semantic extraction of key information upon upload.
+## Screenshots
 
-### Workflow
-`Document Upload (Softr)` → `Storage & Validation (Airtable)` → `AI Extraction & Parsing (LLM)` → `Structured Output`
+Cleaned crops of the real system — no mockups, no fake data. Personal details are redacted in the screenshots.
 
-A user uploads a document through Softr. The document is stored and validated in Airtable. The LLM integration performs OCR and parses key information, returning structured output. See [`docs/architecture.md`](docs/architecture.md) for the data-flow description.
+**1. Portal — document list, filtered by category**
 
-### Interface & Database Preview
+![Softr portal, document list](assets/softr-portal-clean.png)
 
-**1. Authenticated User Portal & Semantic Search (Softr)**
-![Softr Portal](softr-portal.png)
+**2. Upload — add a new record**
 
-**2. Document Ingestion Modal (Softr)**
-![Softr Upload Modal](softr-upload.png)
+![Softr upload form](assets/softr-upload-clean.png)
 
-**3. Relational Database & Native AI Extraction (Airtable)**
-![Airtable Schema](airtable-schema.png)
+**3. Database — Airtable schema: Nome Documento, Sintesi IA, File Originale, Categoria**
 
-## Use Cases
-Neural Vault is intended for teams handling recurring documents, including:
-- Law firms
-- Accounting and administrative offices
-- Real estate agencies
-- Operations teams
+![Airtable schema](assets/airtable-schema-clean.png)
 
-## Roadmap
-Planned areas of development:
-- Automated email ingestion
-- Multi-model AI routing by document type
-- Enhanced access and encryption governance
+## Data model
+
+| Field | Type | Notes |
+|---|---|---|
+| Nome Documento | Text | Document name |
+| Sintesi IA | AI / Long text | LLM summary and extracted parties, dates, values |
+| File Originale | Attachment | Original PDF / document |
+| Categoria | Single select | Contratti, Fatture, Legale, Marketing |
+
+## Who it is for
+
+Teams handling recurring documents: law firms, accounting and administrative offices, real estate agencies, operations teams.
+
+## What is still to improve
+
+These are honest next steps, not done yet:
+
+- **Screenshots:** take fresh ones with complete records only — the current ones still show two empty rows ("Source fields are empty") and a generic "Logo" placeholder in the portal.
+- **Branding:** replace the generic Softr "Logo" with a Neural Vault logo, and remove the "Made with Softr" footer where possible.
+- **Roadmap:** automated email ingestion; multi-model AI routing by document type; enhanced access and encryption governance.
+- **Validation:** add a short validation checklist for extracted fields before a record is marked "Validated".
+
+## How to use it
+
+1. Open the Softr portal and sign in.
+2. Click **Add record**, choose a Categoria, upload the File Originale, give it a Nome Documento.
+3. Wait for the Sintesi IA to be generated, check it against the original, then use search and category filters to find it later.
+
+---
+Built by Alessandro Paparo — AI Automation & Process Analyst.

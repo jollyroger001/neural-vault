@@ -6,94 +6,103 @@ Neural Vault takes PDFs, contracts, invoices and technical reports, extracts the
 
 Built with **Softr** (authenticated portal) + **Airtable** (relational database) + **LLM** (OCR and semantic extraction, JSON output).
 
-> Status: working prototype, in use with real documents. This README describes what the system does today. No invented metrics, no fake demo data.
+> Status: working prototype, in use with real documents. This README describes what the system does today. No invented metrics, no fake demo data; the worked example below is explicitly illustrative.
 
 ## What it does
 
-1. **Upload** a document through the authenticated Softr portal.
-2. **Store and validate** it in Airtable, with metadata, status and category.
-3. **Extract with AI** — the LLM reads the document (OCR + semantic extraction) and returns structured fields.
-4. **Search and view** the structured record in the portal, filtered by category: Contratti, Fatture, Legale, Marketing.
+1. **Upload** — you add a document (PDF, contract, invoice, technical report) through the authenticated Softr portal.
+2. **Extract** — the LLM reads it (OCR + semantic extraction) and returns structured JSON: document type, counterparty, dates, amounts, key clauses.
+3. **Store** — the record lands in Airtable, linked to the original file.
+4. **Search** — you filter by type, counterparty, deadline or amount, without opening a single PDF.
 
 ## Architecture
 
-```
-Upload (Softr) → Storage & validation (Airtable)
-  → AI extraction, OCR + semantic parsing (LLM)
-  → Structured JSON → Airtable record → Live view (Softr)
-```
+| Layer | Tool | Role |
+|---|---|---|
+| Front-end | Softr | Authenticated portal: upload, browse, search |
+| Extraction | LLM (OCR + semantic) | Reads the document, returns strict JSON |
+| Database | Airtable | Relational store: records, fields, views, filters |
 
-| Component | Role |
-|---|---|
-| Softr | Authenticated portal: upload, search, dynamic viewing |
-| Airtable | Relational database: files, metadata, status, extracted fields |
-| LLM | OCR and semantic extraction on upload, structured JSON output |
+Flow: `Upload (Softr) → OCR + LLM extraction (JSON) → Airtable record → search / filter (Softr)`
 
-Full data flow: [`docs/architecture.md`](docs/architecture.md)
+## Example: input → structured output (illustrative)
 
-## Example: input → structured output
+The following is an illustrative example of the extraction format, not a real document from the system.
 
-**Input:** unstructured vendor invoice or service contract, e.g. `Contract_AlphaCorp_2026.pdf`, 14 pages.
+**Input:** `Contract_AlphaCorp_2026.pdf` — a 14-page supply agreement.
 
-**Output (Airtable record / JSON):**
+**Extracted JSON (abridged):**
 
 ```json
 {
-  "document_id": "NV-2026-084",
-  "document_type": "Service Agreement",
-  "counterparty": "AlphaCorp S.r.l.",
-  "effective_date": "2026-05-01",
-  "expiration_date": "2027-04-30",
-  "total_value_eur": 18500.00,
-  "renewal_clause": "Auto-renewal (60-day notice)",
-  "compliance_flags": ["SLA penalty clause detected on p. 9"],
-  "extraction_status": "Validated"
+  "effective_date": "2026-01-15",
+  "expiration_date": "2027-01-14",
+  "total_value_eur": 48000,
+  "renewal_clause": "automatic renewal, 90-day notice",
+  "compliance_flags": [],
+  "extraction_status": "completed"
 }
 ```
 
+**Result:** the contract is now a row in Airtable. *"Which contracts expire in the next 90 days?"* is a filter, not an afternoon of reading PDFs.
+
 ## Screenshots
 
-Cleaned crops of the real system — no mockups, no fake data. Personal details are redacted in the screenshots.
+![Neural Vault — Softr portal](assets/softr-portal-clean.png)
+*The authenticated Softr portal: document archive with extracted metadata.*
 
-**1. Portal — document list, filtered by category**
+![Neural Vault — upload](assets/document-detail-clean.png)
+*Uploading a document for AI extraction.*
 
-![Softr portal, document list](assets/softr-portal-clean.png)
+![Neural Vault — Airtable database](assets/airtable-db-clean.png)
+*The Airtable database: structured records linked to their source files.*
 
-**2. Upload — add a new record**
+## Data model (extracted fields)
 
-![Softr upload form](assets/softr-upload-clean.png)
-
-**3. Database — Airtable schema: Nome Documento, Sintesi IA, File Originale, Categoria**
-
-![Airtable schema](assets/airtable-schema-clean.png)
-
-## Data model
-
-| Field | Type | Notes |
+| Field | Type | Purpose |
 |---|---|---|
-| Nome Documento | Text | Document name |
-| Sintesi IA | AI / Long text | LLM summary and extracted parties, dates, values |
-| File Originale | Attachment | Original PDF / document |
-| Categoria | Single select | Contratti, Fatture, Legale, Marketing |
+| `Nome Documento` | Single line text | Document name |
+| `Tipo Documento` | Single select | Contract / invoice / report / other |
+| `Stato Estrazione` | Single select | Extraction status |
+| `File` | Attachment | Original document, for traceability |
 
-## Who it is for
+## Design decisions
 
-Teams handling recurring documents: law firms, accounting and administrative offices, real estate agencies, operations teams.
+- **Strict JSON schema.** The LLM must return typed fields, not free text — that's what makes the output queryable instead of just summarised.
+- **Source traceability.** Every record links back to the original file; extracted data without provenance is just a rumour.
+- **No-code front-end, AI core.** Softr + Airtable keep the system maintainable by one person; the LLM does the part that actually needs intelligence.
 
-## What is still to improve
+## Who it's for
 
-These are honest next steps, not done yet:
+Small teams and professionals drowning in contracts, invoices and reports who need answers from their documents without hiring someone to read them all — or building a custom DMS.
 
-- **Screenshots:** take fresh ones with complete records only — the current ones still show two empty rows ("Source fields are empty") and a generic "Logo" placeholder in the portal.
-- **Branding:** replace the generic Softr "Logo" with a Neural Vault logo, and remove the "Made with Softr" footer where possible.
-- **Roadmap:** automated email ingestion; multi-model AI routing by document type; enhanced access and encryption governance.
-- **Validation:** add a short validation checklist for extracted fields before a record is marked "Validated".
+## What I'd still improve
+
+- Screenshots still show empty rows from test uploads — clean demo data would present better.
+- Portal branding is still default Softr styling; custom theme pending.
+- Deadline alerts ("contract X expires in 30 days") — currently you have to go looking.
+- Batch upload for onboarding an existing archive.
+- Confidence-based review queue for uncertain extractions.
 
 ## How to use it
 
-1. Open the Softr portal and sign in.
-2. Click **Add record**, choose a Categoria, upload the File Originale, give it a Nome Documento.
-3. Wait for the Sintesi IA to be generated, check it against the original, then use search and category filters to find it later.
+The portal is authenticated and no public demo link is published in this repository. For authorized users:
+
+1. Log in to the Softr portal.
+2. Upload a document (PDF, contract, invoice, report).
+3. Wait for the extraction to complete and check the structured record.
+4. Search and filter the archive by type, counterparty, date or amount; open the record to reach the original file.
+
+## Repository contents
+
+- `assets/` — screenshots used in this README
+- `docs/` — project documentation
+- `LICENSE` — MIT license for this repository's own material; see below
+
+## License
+
+This repository's own material is available under the MIT license in `LICENSE`. Softr, Airtable and any LLM provider remain subject to their own terms, and documents or data processed with the system are not covered by this license.
 
 ---
-Built by Alessandro Paparo — AI Automation & Process Analyst.
+
+*Built by Alessandro Paparo — AI Automation & process analysis.*

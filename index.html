@@ -1,0 +1,232 @@
+<!doctype html><html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Neural Vault — archivio locale (demo)</title>
+<style>
+:root{--bg:#0b1020;--card:#141b33;--ink:#eef2ff;--mut:#9fb0d8;--acc:#ffb347;--warn:#ffd166;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--ink)}
+header{padding:20px;max-width:1100px;margin:auto}h1{margin:0;font-size:30px}.sub{color:var(--mut)}
+main{max-width:1100px;margin:auto;padding:0 20px 40px;display:grid;gap:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid #26335f;border-radius:16px;padding:16px}
+.big{font-size:30px;font-weight:800}.lab{color:var(--mut);font-size:13px}
+input,select,textarea,button{font:inherit;border-radius:10px;border:1px solid #33427a;background:#0e1530;color:var(--ink);padding:10px}
+button{background:var(--acc);color:#1a1200;border:0;font-weight:700;cursor:pointer}
+button.ghost{background:#0e1530;color:var(--ink);border:1px solid #33427a}
+button:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:160px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:9px;border-bottom:1px solid #26335f;vertical-align:top}
+.pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;background:#22305e}
+.overdue{color:var(--bad);font-weight:700}.soon{color:var(--warn);font-weight:700}
+small{color:var(--mut)}.audit{font-size:13px;color:var(--mut);max-height:180px;overflow:auto}
+.reasons{color:var(--warn);font-size:12px}
+label{font-size:13px;color:var(--mut);display:grid;gap:4px}
+</style></head><body>
+<header><h1>Neural Vault</h1><p class="sub">Documenti → dati strutturati, cercabili, con scadenze sotto controllo. <b>Demo locale</b>: estrazione a regole nel browser, nessuna rete, nessun dato lascia questo computer. Ogni documento nasce “da controllare”: l'estrazione propone, una persona valida. Ollama locale e Softr/Airtable non sono attivi in questa versione.</p></header>
+<main>
+<section class="grid" id="dash" aria-label="Cruscotto"></section>
+
+<section class="card"><h2>Aggiungi documento</h2>
+<div class="row"><label>Titolo (opzionale)<input id="title" placeholder="Es. Fattura dicembre"></label>
+<label>Ruolo simulato<select id="role"><option value="admin">Admin</option><option value="editor">Editor</option><option value="viewer">Viewer (sola lettura)</option></select></label></div>
+<p><label>Testo del documento<textarea id="text" rows="6" placeholder="Incolla qui il testo (fattura, contratto, bolletta…) oppure carica un file .txt / .md"></textarea></label></p>
+<div class="row"><input type="file" id="file" accept=".txt,.md" aria-label="Carica file di testo"><button id="add">Estrai e archivia</button><button class="ghost" id="seed">Ricarica esempi</button></div>
+<p><small>Solo testo: i PDF non vengono letti in questa demo (incolla il testo estratto). Se un campo non si trova, il documento lo dichiara invece di inventarlo.</small></p></section>
+
+<section class="card"><h2>Archivio</h2>
+<div class="row"><input id="q" placeholder="Cerca…" aria-label="Cerca">
+<select id="fcat" aria-label="Categoria"><option value="">Tutte le categorie</option></select>
+<select id="fdead" aria-label="Scadenza"><option value="">Tutte le scadenze</option><option value="overdue">Scaduti</option><option value="month">Scadono questo mese</option><option value="soon">Entro 30 giorni</option><option value="none">Senza scadenza</option></select>
+<select id="fstatus" aria-label="Stato"><option value="">Tutti gli stati</option><option>da controllare</option><option>validato</option><option>da rivedere</option></select></div>
+<div style="overflow:auto"><table><thead><tr><th>Documento</th><th>Categoria</th><th>Controparte</th><th>Scadenza</th><th>Importo</th><th>Stato</th><th>Azioni</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="row"><button class="ghost" id="expjson">Export backup JSON</button><button class="ghost" id="expcsv">Export CSV</button>
+<label>Ripristina backup JSON<input type="file" id="import" accept=".json,application/json"></label></p></section>
+
+<section class="card"><h2>Audit log locale</h2><p><small>Ogni azione è registrata con ruolo e impronta concatenata alla precedente: modificare una voce rompe la catena (evidenza di manomissione, non una firma crittografica).</small></p><div class="audit" id="audit"></div></section>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+/*PURE-START*/
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const MONTHS={gennaio:1,febbraio:2,marzo:3,aprile:4,maggio:5,giugno:6,luglio:7,agosto:8,settembre:9,ottobre:10,novembre:11,dicembre:12};
+const DATE_SRC=String.raw`\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b|\b(\d{1,2})\s+(gennaio|febbraio|marzo|aprile|maggio|giugno|luglio|agosto|settembre|ottobre|novembre|dicembre)\s+(\d{4})\b`;
+function isoFromMatch(m){let d,mo,y;if(m[1]){d=+m[1];mo=+m[2];y=+m[3]}else{d=+m[4];mo=MONTHS[m[5].toLowerCase()];y=+m[6]}
+ const dt=new Date(Date.UTC(y,mo-1,d));if(dt.getUTCFullYear()!==y||dt.getUTCMonth()!==mo-1||dt.getUTCDate()!==d)return null;
+ return y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0")}
+function allDates(text){const out=new Set();for(const m of text.matchAll(new RegExp(DATE_SRC,"gi"))){const i=isoFromMatch(m);if(i)out.add(i)}return[...out].sort()}
+function labelledDates(text,labels){const out=[],low=text.toLowerCase();
+ for(const label of labels){let i=0;while((i=low.indexOf(label,i))>=0){const w=text.slice(i+label.length,i+label.length+40);
+  const m=new RegExp(DATE_SRC,"i").exec(w);if(m){const iso=isoFromMatch(m);if(iso)out.push(iso)}i+=label.length}}return out}
+function parseDocumentDates(text){
+ const dl=labelledDates(text,["scadenza","scade","entro il","pagamento entro","termine ultimo"]);
+ const dc=labelledDates(text,["data documento","data emissione","emessa il","emesso il","decorrenza","data:"]);
+ const all=allDates(text);let deadline=dl.length?dl[dl.length-1]:"",doc=dc.length?dc[0]:"";
+ let rest=all.filter(d=>d!==deadline&&d!==doc);
+ if(!doc&&rest.length){doc=rest[0];rest=rest.slice(1)}
+ if(!deadline&&rest.length)deadline=rest[rest.length-1];
+ if(deadline&&doc===deadline&&all.length===1&&dl.length)doc="";
+ return{document_date:doc,deadline}}
+const AMOUNT_SRC=String.raw`(?:€|EUR|euro)\s*(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d+,\d{2}|\d+\.\d{2}|\d+)|(\d{1,3}(?:\.\d{3})+(?:,\d{2})?|\d+,\d{2})\s*(?:€|EUR|euro)`;
+function amountValue(raw){if(raw.includes(","))return parseFloat(raw.replace(/\./g,"").replace(",","."));
+ if(/^\d{1,3}(\.\d{3})+$/.test(raw))return parseFloat(raw.replace(/\./g,""));return parseFloat(raw)}
+function allAmounts(text){const out=[];for(const m of text.matchAll(new RegExp(AMOUNT_SRC,"gi")))
+ out.push({pos:m.index,value:Math.round(amountValue(m[1]||m[2])*100)/100});return out}
+function parseAmount(text){const a=allAmounts(text);if(!a.length)return null;const low=text.toLowerCase();
+ for(const label of["totale da pagare","importo totale","totale fattura","totale"]){let i=0;
+  while((i=low.indexOf(label,i))>=0){const near=a.find(x=>x.pos>=i+label.length-5&&x.pos<=i+label.length+40);
+   if(near)return near.value;i+=label.length}}return a[0].value}
+const CATS={Fatture:["fattura","invoice","iva","totale da pagare","scadenza pagamento"],
+ Contratti:["contratto","accordo","rinnovo","clausola","recesso"],
+ Legale:["diffida","tribunale","avvocato","citazione","decreto ingiuntivo"],
+ Marketing:["campagna","preventivo marketing","social media","advertising"],
+ Bollette:["bolletta","energia elettrica","consumo","fornitura gas","fornitura acqua"],
+ Assicurazioni:["polizza","assicurazione","premio annuale","copertura"]};
+function categorize(text){const low=text.toLowerCase();let best="Altro",score=0;
+ for(const[c,ks]of Object.entries(CATS)){const s=ks.reduce((n,k)=>n+low.split(k).length-1,0);
+  if(s>score){score=s;best=c}}return best}
+function counterpartyOf(text){
+ const m=text.match(/(?:fornitore|controparte|emessa da|intestata a|società)[:\s]+([A-Z][\w&.' -]{2,40}?(?:S\.r\.l\.|S\.p\.A\.)?)(?:\n|,|;|$)/);
+ if(m)return m[1].trim().replace(/[ .-]+$/,"");
+ const m2=text.match(/\b([A-Z][\w&.'-]{2,}(?:\s+[A-Z][\w&.'-]{2,}){0,3}\s+(?:S\.r\.l\.|S\.p\.A\.|Ltd|GmbH))\b/);
+ return m2?m2[1].trim():""}
+function fingerprint(text){const norm=text.toLowerCase().replace(/\s+/g," ").trim();let h=0x811c9dc5;
+ for(let i=0;i<norm.length;i++){h^=norm.charCodeAt(i);h=Math.imul(h,0x01000193)>>>0}
+ return h.toString(16).padStart(8,"0")}
+function extract(text,title){
+ const{document_date,deadline}=parseDocumentDates(text);
+ const amount=parseAmount(text),cp=counterpartyOf(text),cat=categorize(text);
+ const reasons=[];if(!deadline)reasons.push("scadenza non trovata");
+ if(!cp)reasons.push("controparte non trovata");if(amount==null)reasons.push("importo non trovato");
+ if(cat==="Altro")reasons.push("categoria incerta");
+ if(allAmounts(text).length>1&&!text.toLowerCase().includes("totale"))reasons.push("più importi, verificare quale conta");
+ return{title:title||text.trim().split("\n")[0].slice(0,80)||"Documento senza titolo",
+  category:cat,counterparty:cp,document_date,deadline,amount_eur:amount,
+  status:"da controllare",summary:text.replace(/\s+/g," ").trim().slice(0,220),
+  fingerprint:fingerprint(text),review_reasons:reasons}}
+function dayDiff(iso,todayIso){return Math.round((Date.parse(iso+"T00:00:00Z")-Date.parse(todayIso+"T00:00:00Z"))/864e5)}
+function csvCell(v){let s=String(v??"");if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'}
+/*PURE-END*/
+
+const todayIso=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const inDays=n=>{const d=new Date();d.setDate(d.getDate()+n);
+ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const SEED=[
+ {title:"Fattura AlphaCorp dicembre",category:"Fatture",counterparty:"AlphaCorp S.r.l.",document_date:inDays(-10),deadline:inDays(6),amount_eur:1250.50,status:"da controllare",summary:"Fattura servizi cloud, totale da pagare con IVA, scadenza pagamento a breve.",review_reasons:[]},
+ {title:"Contratto manutenzione BetaServizi",category:"Contratti",counterparty:"BetaServizi S.p.A.",document_date:inDays(-200),deadline:inDays(165),amount_eur:18500,status:"validato",summary:"Contratto annuale con rinnovo automatico e preavviso 60 giorni, clausola SLA.",review_reasons:[]},
+ {title:"Bolletta energia novembre",category:"Bollette",counterparty:"EnergiaEsempio",document_date:inDays(-35),deadline:inDays(-5),amount_eur:96.40,status:"da rivedere",summary:"Bolletta energia elettrica, consumo stimato, importo da verificare prima del pagamento.",review_reasons:[]},
+ {title:"Polizza ufficio",category:"Assicurazioni",counterparty:"AssicuraDemo",document_date:inDays(-300),deadline:inDays(25),amount_eur:640,status:"validato",summary:"Polizza assicurazione ufficio, premio annuale, copertura incendio e furto.",review_reasons:[]},
+ {title:"Preventivo campagna social",category:"Marketing",counterparty:"StudioPixel",document_date:inDays(-3),deadline:inDays(12),amount_eur:2400,status:"da controllare",summary:"Preventivo marketing social media, campagna trimestrale con report mensile.",review_reasons:[]}];
+function load(key,fallback){try{const v=JSON.parse(localStorage.getItem(key)||"null");
+ return Array.isArray(v)?v:structuredClone(fallback)}catch{return structuredClone(fallback)}}
+let docs=load("nv_docs",SEED),audit=load("nv_audit",[]);
+const save=()=>{try{localStorage.setItem("nv_docs",JSON.stringify(docs));
+ localStorage.setItem("nv_audit",JSON.stringify(audit))}catch{alert("Salvataggio locale non riuscito (spazio esaurito?): esporta un backup JSON.")}};
+function chainHash(prev,entry){return fingerprint(prev+"|"+entry.ts+"|"+entry.role+"|"+entry.action)}
+function log(action){const prev=audit.length?(audit[0].hash||"inizio"):"inizio";
+ const e={ts:new Date().toISOString(),role:$("role").value,action};e.hash=chainHash(prev,e);
+ audit.unshift(e);save();renderAudit()}
+const role=()=>$("role").value;
+function deadlineLabel(d){if(!d)return"—";const diff=dayDiff(d,todayIso());
+ return d+(diff<0?" (scaduta da "+(-diff)+" gg)":diff===0?" (oggi)":" (tra "+diff+" gg)")}
+function render(){
+ const t=todayIso();
+ const overdue=docs.filter(d=>d.deadline&&dayDiff(d.deadline,t)<0).length;
+ const month=docs.filter(d=>d.deadline&&d.deadline.slice(0,7)===t.slice(0,7)).length;
+ const total=docs.reduce((a,d)=>a+(d.amount_eur||0),0);
+ const toCheck=docs.filter(d=>d.status!=="validato").length;
+ $("dash").innerHTML=[[docs.length,"documenti"],[overdue,"scaduti"],[month,"scadenze questo mese"],
+  ["€ "+total.toLocaleString("it-IT",{maximumFractionDigits:0}),"valore tracciato"],
+  [toCheck,"da controllare / rivedere"]].map(([v,l])=>
+  `<div class="card"><div class="big">${esc(v)}</div><div class="lab">${esc(l)}</div></div>`).join("");
+ const cur=$("fcat").value,cats=[...new Set(docs.map(d=>d.category))];
+ $("fcat").innerHTML='<option value="">Tutte le categorie</option>'+cats.map(c=>
+  `<option ${cur===c?"selected":""}>${esc(c)}</option>`).join("");
+ const q=$("q").value.toLowerCase(),fc=$("fcat").value,fd=$("fdead").value,fs=$("fstatus").value;
+ const rows=docs.filter(d=>{
+  if(q&&!(d.title+" "+d.counterparty+" "+d.summary+" "+d.category).toLowerCase().includes(q))return false;
+  if(fc&&d.category!==fc)return false;if(fs&&d.status!==fs)return false;
+  if(fd==="overdue"&&!(d.deadline&&dayDiff(d.deadline,t)<0))return false;
+  if(fd==="month"&&d.deadline?.slice(0,7)!==t.slice(0,7))return false;
+  if(fd==="soon"&&!(d.deadline&&dayDiff(d.deadline,t)>=0&&dayDiff(d.deadline,t)<=30))return false;
+  if(fd==="none"&&d.deadline)return false;return true});
+ $("rows").innerHTML=rows.map(d=>{const i=docs.indexOf(d);
+  const diff=d.deadline?dayDiff(d.deadline,t):null;
+  const cls=diff==null?"":diff<0?"overdue":diff<=30?"soon":"";
+  const reasons=(d.review_reasons||[]).length&&d.status!=="validato"
+   ?`<div class="reasons">Da verificare: ${esc(d.review_reasons.join(", "))}</div>`:"";
+  return`<tr><td><b>${esc(d.title)}</b><br><small>${esc(d.summary)}</small>${reasons}</td>
+  <td><span class="pill">${esc(d.category)}</span></td><td>${esc(d.counterparty||"—")}</td>
+  <td class="${cls}">${esc(deadlineLabel(d.deadline))}</td>
+  <td>${d.amount_eur!=null?"€ "+Number(d.amount_eur).toLocaleString("it-IT",{minimumFractionDigits:2}):"—"}</td>
+  <td><select data-status="${i}" ${role()==="viewer"?"disabled":""} aria-label="Stato">
+   ${["da controllare","validato","da rivedere"].map(s=>`<option ${d.status===s?"selected":""}>${s}</option>`).join("")}</select></td>
+  <td><button class="ghost" data-edit="${i}" ${role()==="viewer"?"disabled":""}>Correggi</button>
+  <button class="ghost" data-del="${i}" ${role()!=="admin"?'disabled title="Solo Admin"':""}>Elimina</button></td></tr>`}).join("")
+  ||'<tr><td colspan="7">Nessun documento con questi filtri.</td></tr>';
+ document.querySelectorAll("[data-status]").forEach(el=>el.onchange=()=>{
+  const d=docs[+el.dataset.status],old=d.status;d.status=el.value;
+  log(`Stato "${d.title}": ${old} → ${el.value}`);save();render()});
+ document.querySelectorAll("[data-del]").forEach(el=>el.onclick=()=>{
+  const i=+el.dataset.del;if(role()!=="admin")return;
+  if(confirm("Eliminare definitivamente "+docs[i].title+"?")){log("Eliminato "+docs[i].title);
+   docs.splice(i,1);save();render()}});
+ document.querySelectorAll("[data-edit]").forEach(el=>el.onclick=()=>editDoc(+el.dataset.edit));
+ const viewer=role()==="viewer";
+ $("add").disabled=viewer;$("seed").disabled=viewer;$("import").disabled=viewer;
+ renderAudit();
+}
+function editDoc(i){const d=docs[i];if(role()==="viewer")return;
+ const cp=prompt("Controparte",d.counterparty||"");if(cp===null)return;
+ const dl=prompt("Scadenza (AAAA-MM-GG, vuoto = nessuna)",d.deadline||"");if(dl===null)return;
+ if(dl&&!/^\d{4}-\d{2}-\d{2}$/.test(dl)){alert("Data non valida: usa AAAA-MM-GG.");return}
+ const am=prompt("Importo in euro (es. 1250.50, vuoto = nessuno)",d.amount_eur??"");if(am===null)return;
+ const amount=am.trim()===""?null:Number(am.replace(",","."));
+ if(am.trim()!==""&&!Number.isFinite(amount)){alert("Importo non valido.");return}
+ const before=`${d.counterparty||"—"} / ${d.deadline||"—"} / ${d.amount_eur??"—"}`;
+ d.counterparty=cp.trim();d.deadline=dl;d.amount_eur=amount;
+ d.review_reasons=(d.review_reasons||[]).filter(r=>
+  !(r.includes("scadenza")&&dl)&&!(r.includes("controparte")&&cp.trim())&&!(r.includes("importo")&&amount!=null));
+ log(`Correzione "${d.title}": ${before} → ${d.counterparty||"—"} / ${dl||"—"} / ${amount??"—"}`);
+ save();render()}
+function renderAudit(){$("audit").innerHTML=audit.slice(0,30).map(a=>
+ typeof a==="string"?`<div>${esc(a)}</div>`
+ :`<div>${esc(new Date(a.ts).toLocaleString("it-IT"))} — ${esc(a.action)} (${esc(a.role)}) <small>#${esc(a.hash||"")}</small></div>`
+ ).join("")||"Nessuna azione registrata."}
+$("add").onclick=()=>{if(role()==="viewer"){alert("Viewer: sola lettura.");return}
+ const t=$("text").value.trim();if(!t){alert("Incolla un testo o carica un file .txt/.md");return}
+ const d=extract(t,$("title").value.trim());
+ const dup=docs.find(x=>x.fingerprint&&x.fingerprint===d.fingerprint);
+ if(dup&&!confirm(`Sembra lo stesso documento di "${dup.title}". Archiviarlo comunque?`))return;
+ docs.unshift(d);log(`Archiviato "${d.title}" (${d.category}, scadenza ${d.deadline||"n/d"})`);
+ $("text").value="";$("title").value="";save();render()};
+$("file").onchange=e=>{const f=e.target.files[0];if(!f)return;
+ if(f.size>2_000_000){alert("File troppo grande per la demo (max 2 MB di testo).");return}
+ f.text().then(t=>{$("text").value=t;$("title").value=f.name.replace(/\.[^.]+$/,"")})};
+$("seed").onclick=()=>{if(role()==="viewer"){alert("Viewer: sola lettura.");return}
+ if(!confirm("Ricaricare gli esempi sostituisce TUTTO l'archivio attuale. Continuare?"))return;
+ docs=structuredClone(SEED);log("Esempi ricaricati (archivio sostituito)");save();render()};
+const download=(name,content,type)=>{const a=document.createElement("a");
+ a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();
+ setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$("expjson").onclick=()=>{download("neural-vault-backup.json",
+ JSON.stringify({app:"neural-vault",version:2,exported_at:new Date().toISOString(),documents:docs,audit},null,2),
+ "application/json");log("Export backup JSON")};
+$("expcsv").onclick=()=>{const head="title,category,counterparty,document_date,deadline,amount_eur,status,summary\n";
+ download("neural-vault.csv",head+docs.map(d=>[d.title,d.category,d.counterparty,d.document_date,
+  d.deadline,d.amount_eur??"",d.status,d.summary].map(csvCell).join(",")).join("\n"),"text/csv");
+ log("Export CSV")};
+$("import").onchange=e=>{const f=e.target.files[0];if(!f||role()==="viewer")return;
+ f.text().then(t=>{let data;try{data=JSON.parse(t)}catch{alert("Backup non valido: non è JSON.");return}
+  const list=Array.isArray(data)?data:data.documents;
+  if(!Array.isArray(list)||!list.every(d=>d&&typeof d.title==="string")){
+   alert("Backup non valido: manca la lista documenti.");return}
+  if(!confirm(`Ripristinare ${list.length} documenti dal backup? Sostituisce l'archivio attuale.`))return;
+  docs=list.map(d=>({title:d.title,category:String(d.category||"Altro"),
+   counterparty:String(d.counterparty||""),document_date:String(d.document_date||""),
+   deadline:String(d.deadline||""),amount_eur:Number.isFinite(+d.amount_eur)?+d.amount_eur:null,
+   status:["da controllare","validato","da rivedere"].includes(d.status)?d.status:"da controllare",
+   summary:String(d.summary||""),fingerprint:String(d.fingerprint||""),
+   review_reasons:Array.isArray(d.review_reasons)?d.review_reasons.map(String):[]}));
+  log(`Backup ripristinato: ${docs.length} documenti`);save();render()})};
+["q","fcat","fdead","fstatus","role"].forEach(id=>$(id).addEventListener("input",render));
+render();
+</script></body></html>

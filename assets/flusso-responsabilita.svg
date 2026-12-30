@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-label="Diagramma illustrativo del flusso di responsabilità di Neural Vault">
+  <rect width="1200" height="360" fill="#0b1020"/>
+  <text x="40" y="52" font-family="system-ui,sans-serif" font-size="30" font-weight="700" fill="#eef2ff">Neural Vault — flusso di responsabilità</text>
+  <text x="40" y="84" font-family="system-ui,sans-serif" font-size="16" fill="#9fb0d8">Diagramma illustrativo, non uno screenshot · demo locale, dati di esempio finti</text>
+  <g font-family="system-ui,sans-serif">
+    <rect x="40" y="130" width="240" height="150" rx="16" fill="#141b33" stroke="#26335f"/>
+    <text x="64" y="172" font-size="19" font-weight="700" fill="#ffb347">1 · Testo incollato</text>
+    <text x="64" y="202" font-size="15" fill="#eef2ff">Fattura, contratto,</text>
+    <text x="64" y="224" font-size="15" fill="#eef2ff">bolletta (.txt/.md)</text>
+    <text x="64" y="252" font-size="13" fill="#9fb0d8">PDF non letti</text>
+    <text x="292" y="212" font-size="28" fill="#ffb347">→</text>
+    <rect x="330" y="130" width="240" height="150" rx="16" fill="#141b33" stroke="#26335f"/>
+    <text x="354" y="172" font-size="19" font-weight="700" fill="#ffb347">2 · Estrazione</text>
+    <text x="354" y="202" font-size="15" fill="#eef2ff">Regole deterministiche</text>
+    <text x="354" y="224" font-size="15" fill="#eef2ff">in italiano, nel browser</text>
+    <text x="354" y="252" font-size="13" fill="#9fb0d8">nessuna rete, nessun cloud</text>
+    <text x="582" y="212" font-size="28" fill="#ffb347">→</text>
+    <rect x="620" y="130" width="240" height="150" rx="16" fill="#141b33" stroke="#ffd166"/>
+    <text x="644" y="172" font-size="19" font-weight="700" fill="#ffd166">3 · Dubbi dichiarati</text>
+    <text x="644" y="202" font-size="15" fill="#eef2ff">review_reasons:</text>
+    <text x="644" y="224" font-size="15" fill="#eef2ff">cosa manca o è ambiguo</text>
+    <text x="644" y="252" font-size="13" fill="#9fb0d8">nasce “da controllare”</text>
+    <text x="872" y="212" font-size="28" fill="#ffb347">→</text>
+    <rect x="910" y="130" width="250" height="150" rx="16" fill="#141b33" stroke="#26335f"/>
+    <text x="934" y="172" font-size="19" font-weight="700" fill="#ffb347">4 · Validazione + audit</text>
+    <text x="934" y="202" font-size="15" fill="#eef2ff">Una persona valida</text>
+    <text x="934" y="224" font-size="15" fill="#eef2ff">o corregge; tutto resta</text>
+    <text x="934" y="252" font-size="13" fill="#9fb0d8">nell'audit log concatenato</text>
+  </g>
+  <text x="40" y="330" font-family="system-ui,sans-serif" font-size="14" fill="#9fb0d8">L'estrazione propone, una persona valida. L'audit è evidenza di manomissione, non una firma crittografica.</text>
+</svg>
